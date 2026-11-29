@@ -10,7 +10,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
 /* Layout: clan hub. Huge OSNS wordmark + stat line, roster cards that open member profiles (#osnsgami), then the clan's games colour-coded by genre.
-   Motion: loud on purpose. Accent-coloured stripe wipes between views and themes, letters slam in, cards pop and tilt. All off under reduced motion. */
+   Motion: loud on purpose. 3D fly-through between views and themes (page flies past the camera, accent ring tunnel, next page flies in from depth),
+   letters slam in, cards pop, tilt, and fly up from the distance on scroll. All off under reduced motion. */
 :root{
   --bg:#0b0c0f;--panel:#13151a;--line:#252831;--text:#eef0f4;--muted:#8b909c;
   --shooter:#ff5a4e;--fighting:#ffb340;--strategy:#4ab3ff;--sandbox:#5ed17a;
@@ -41,12 +42,9 @@ a{color:inherit;text-decoration:none}
 .mono{font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .tag{color:var(--muted)}
 
-/* stripe wipe + intro */
-.wipe{position:fixed;inset:0;z-index:100;pointer-events:none;overflow:hidden}
-.wipe i{position:absolute;top:-10%;bottom:-10%;left:-20%;width:140%;transform:translateX(-130%) skewX(-14deg)}
-.wipe i:nth-child(1){background:var(--accent)}
-.wipe i:nth-child(2){background:color-mix(in srgb,var(--accent) 45%,var(--bg))}
-.wipe i:nth-child(3){background:var(--bg)}
+/* 3D fly-through: a tunnel of accent rings rushes past the camera between views */
+.tunnel{position:fixed;inset:0;z-index:100;pointer-events:none;overflow:hidden;perspective:900px}
+.tunnel i{position:absolute;left:50%;top:50%;width:70vmin;height:70vmin;margin:-35vmin 0 0 -35vmin;border:3px solid var(--accent);border-radius:var(--r);opacity:0}
 
 /* theme picker */
 .themer{position:fixed;z-index:90;top:calc(env(safe-area-inset-top,0px) + 16px);right:max(16px,calc(env(safe-area-inset-right,0px) + 16px))}
@@ -66,10 +64,20 @@ a{color:inherit;text-decoration:none}
 .swatch[data-t="ember"]{--sb:#16100c;--sa:#e3b07a}
 .swatch[data-t="nether"]{--sb:#130a0b;--sa:#ff7a66}
 .swatch[data-t="end"]{--sb:#0b0f0e;--sa:#5fd0b0}
-.intro{position:fixed;inset:0;z-index:101;display:grid;place-items:center;pointer-events:none;
+.intro{position:fixed;inset:0;z-index:99;display:grid;place-items:center;pointer-events:none;background:var(--bg);perspective:800px;
   font-family:var(--display);font-weight:900;font-size:clamp(110px,28vw,340px);line-height:1;color:var(--text)}
-.intro.out{animation:blowout .4s cubic-bezier(.6,0,.9,.4) forwards}
-@keyframes blowout{to{transform:scale(3.2) rotate(-6deg);opacity:0}}
+.intro .ch{animation-name:zoomin;animation-duration:.7s;animation-timing-function:cubic-bezier(.15,.85,.3,1.25)}
+@keyframes zoomin{from{transform:translateZ(-3000px) rotate(var(--rot));opacity:0}}
+.intro.out{animation:fade .55s ease-in forwards}
+.intro.out > span{display:inline-block;animation:through .55s cubic-bezier(.6,0,1,.6) forwards}
+@keyframes fade{60%{opacity:1}to{opacity:0}}
+@keyframes through{to{transform:translateZ(760px);opacity:0}}
+
+/* scroll: cards fly up out of the distance as they come into view */
+@supports (animation-timeline: view()){
+  .scrollfly{animation:scrollfly linear both;animation-timeline:view();animation-range:entry 0% entry 95%}
+  @keyframes scrollfly{from{transform:perspective(900px) translateZ(-700px) rotateX(40deg);opacity:0}}
+}
 
 /* letter slam */
 .ch{display:inline-block;animation:slam .6s var(--boing) backwards;animation-delay:calc(var(--d,0ms) + var(--i) * 70ms)}
@@ -146,6 +154,7 @@ a{color:inherit;text-decoration:none}
 
 .grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
 .game{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px}
+.grid > li > .game{height:100%}
 .game-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .game svg{width:20px;height:20px;color:var(--c);display:block;flex:none;transition:transform .4s var(--boing)}
 .game:hover svg{transform:rotate(180deg) scale(1.4)}
@@ -162,12 +171,12 @@ a{color:inherit;text-decoration:none}
 
 @media (max-width:760px){.grid{grid-template-columns:1fr 1fr}.hero{padding-block:32px 48px}}
 @media (max-width:480px){.grid,.roster{grid-template-columns:1fr}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.wipe,.intro{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.tunnel,.intro{display:none}}
 </style>
 </head>
 <body>
 
-<div class="wipe" id="wipe" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="tunnel" id="tunnel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <div class="themer">
   <button type="button" class="theme-btn" id="theme-btn" aria-label="Change theme" aria-expanded="false" aria-controls="theme-menu">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
@@ -226,9 +235,7 @@ a{color:inherit;text-decoration:none}
     var b=e.target.closest('button');if(!b)return;
     closeMenu();
     var id=b.dataset.t;if(id===currentTheme())return;
-    if(RM||!bars[0].animate||busy){applyTheme(id);return;}
-    busy=true;
-    sweep('in').then(function(){applyTheme(id);shake();return sweep('out');}).then(function(){busy=false;},function(){busy=false;});
+    fly(function(){applyTheme(id);});
   });
   var GENRES={shooter:'Shooters',fighting:'Fighting',strategy:'Strategy',sandbox:'Sandbox'};
   var TYPE={shooter:'Shooter',fighting:'Fighting',strategy:'Strategy',sandbox:'Sandbox'};
@@ -242,7 +249,7 @@ a{color:inherit;text-decoration:none}
   var ARROW_L='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var keys=Object.keys(GENRES);
   var view=document.getElementById('view'),wrap=document.getElementById('wrap'),intro=document.getElementById('intro');
-  var bars=[].slice.call(document.getElementById('wipe').children);
+  var rings=[].slice.call(document.getElementById('tunnel').children);
 
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function rot(){return (Math.round(Math.random()*50)-25)+'deg';}
@@ -276,8 +283,8 @@ a{color:inherit;text-decoration:none}
     var k=genreOf(g);
     var who=opts.who?'<div class="who">'+playersOf(g).map(function(m){return '<a href="#'+m.id+'">'+esc(plain(m))+'</a>';}).join('')+'</div>':'';
     var mainTxt=opts.main===g?' &middot; Main':'';
-    return '<li class="game tilt pop'+(opts.main===g?' main':'')+'" style="--c:var(--'+k+');--i:'+i+';--rot:'+rot()+(opts.fast?';--d:0ms':'')+'">'+
-      '<div class="game-top"><span class="mono type">'+TYPE[k]+mainTxt+'</span>'+icon(k)+'</div><h3>'+esc(g)+'</h3>'+who+'</li>';
+    return '<li class="scrollfly"><div class="game tilt pop'+(opts.main===g?' main':'')+'" style="--c:var(--'+k+');--i:'+i+';--rot:'+rot()+(opts.fast?';--d:0ms':'')+'">'+
+      '<div class="game-top"><span class="mono type">'+TYPE[k]+mainTxt+'</span>'+icon(k)+'</div><h3>'+esc(g)+'</h3>'+who+'</div></li>';
   }
 
   function gamesSection(list,title){
@@ -326,7 +333,7 @@ a{color:inherit;text-decoration:none}
       '<section class="section" aria-labelledby="roster-title"><div class="sec-head"><h2 id="roster-title">Roster</h2></div>'+
       '<ul class="roster">'+MEMBERS.map(function(m,i){
         var g=topGenre(m.games),c=g?'var(--'+g+')':'var(--muted)';
-        return '<li class="pop" style="--i:'+i+';--d:600ms;--rot:'+rot()+'"><a class="member tilt" href="#'+m.id+'" style="--c:'+c+'"><div class="member-top"><span class="mono role">'+esc(m.role)+'</span><span class="mono">'+m.games.length+' games</span></div>'+
+        return '<li class="scrollfly"><a class="member tilt pop" href="#'+m.id+'" style="--c:'+c+';--i:'+i+';--d:600ms;--rot:'+rot()+'"><div class="member-top"><span class="mono role">'+esc(m.role)+'</span><span class="mono">'+m.games.length+' games</span></div>'+
           '<h3><span class="tag">'+esc(m.tag)+'</span>'+esc(m.name)+'</h3>'+
           (m.main?'<div class="meta">Main <b>'+esc(m.main)+'</b></div>':'')+
           (m.games.length?bar(m.games):'')+
@@ -358,15 +365,24 @@ a{color:inherit;text-decoration:none}
     window.scrollTo(0,0);
   }
 
-  /* stripe wipe */
-  var SK=' skewX(-14deg)';
-  function sweep(dir,fast){
-    var n=bars.length,dur=fast?0:380;
-    return Promise.all(bars.map(function(b,i){
-      var from=dir==='in'?'translateX(-130%)':'translateX(0)',to=dir==='in'?'translateX(0)':'translateX(130%)';
-      return b.animate([{transform:from+SK},{transform:to+SK}],
-        {duration:dur,delay:fast?0:(dir==='in'?i:(n-1-i))*70,easing:'cubic-bezier(.75,0,.2,1)',fill:'forwards'}).finished;
-    }));
+  /* 3D fly-through */
+  var CAN=!RM&&!!view.animate,P='perspective(1200px) ';
+  function tunnel(){
+    rings.forEach(function(r,i){
+      var z=(i%2?1:-1)*(8+i*4);
+      r.animate([{transform:'translateZ(-2600px) rotate('+z+'deg)',opacity:0},{opacity:1,offset:.35},{transform:'translateZ(880px) rotate('+(-z)+'deg)',opacity:0}],
+        {duration:950,delay:i*65,easing:'cubic-bezier(.5,0,.9,.6)'});
+    });
+  }
+  function flyOut(){
+    view.style.transformOrigin='50% '+Math.round(window.scrollY+innerHeight/2)+'px';
+    return view.animate([{transform:P+'translateZ(0) rotateX(0deg)',opacity:1},{transform:P+'translateZ(1000px) rotateX(-10deg)',opacity:0}],
+      {duration:480,easing:'cubic-bezier(.6,0,1,.55)',fill:'forwards'});
+  }
+  function flyIn(){
+    view.style.transformOrigin='50% '+Math.round(innerHeight/2)+'px';
+    return view.animate([{transform:P+'translateZ(-2400px) rotateX(22deg)',opacity:0},{transform:P+'translateZ(80px) rotateX(-3deg)',opacity:1,offset:.72},{transform:P+'translateZ(0) rotateX(0deg)',opacity:1}],
+      {duration:800,easing:'cubic-bezier(.2,.75,.25,1)'});
   }
   function shake(){
     if(!wrap.animate)return;
@@ -374,13 +390,14 @@ a{color:inherit;text-decoration:none}
       {transform:'translate(-8px,5px)'},{transform:'translate(5px,-3px)'},{transform:'none'}],{duration:380,easing:'ease-out'});
   }
   var busy=false;
-  function transition(){
-    if(RM||!bars[0].animate){route();return;}
-    if(busy){route();return;}
-    busy=true;
-    sweep('in').then(function(){route();shake();return sweep('out');}).then(function(){busy=false;},function(){busy=false;});
+  function fly(swap){
+    if(!CAN||busy){swap();return;}
+    busy=true;tunnel();
+    var out=flyOut();
+    out.finished.then(function(){swap();out.cancel();return flyIn().finished;})
+      .then(function(){shake();busy=false;},function(){out.cancel();busy=false;});
   }
-  window.addEventListener('hashchange',transition);
+  window.addEventListener('hashchange',function(){fly(route);});
 
   /* card tilt follows the cursor */
   document.addEventListener('pointermove',function(e){
@@ -394,15 +411,15 @@ a{color:inherit;text-decoration:none}
     if(c&&!c.contains(e.relatedTarget)){c.style.removeProperty('--rx');c.style.removeProperty('--ry');}
   });
 
-  /* first load: stripes cover, OSNS slams in, screen shakes, stripes fly off */
-  if(RM||!bars[0].animate){route();}
+  /* first load: OSNS flies in from deep space, then the camera flies through it into the page */
+  if(!CAN){route();}
   else{
-    sweep('in',true);
     intro.innerHTML='<span>'+letters('OSNS',0)+'</span>';intro.hidden=false;
     setTimeout(function(){
-      shake();intro.classList.add('out');route();
-      sweep('out').then(function(){intro.hidden=true;});
-    },1000);
+      intro.classList.add('out');tunnel();route();
+      flyIn().finished.then(shake,function(){});
+      setTimeout(function(){intro.hidden=true;},600);
+    },1100);
   }
 })();
 </script>
