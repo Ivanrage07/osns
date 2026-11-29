@@ -166,6 +166,21 @@ a{color:inherit;text-decoration:none}
 .who a:hover{color:var(--text);border-color:var(--c)}
 .empty{padding:28px 20px;border:1px dashed var(--line);border-radius:var(--r);color:var(--muted)}
 
+/* profile with a 3D Minecraft skin that spins with scroll */
+.with-skin{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}
+.main-col{min-width:0}
+.skin-col{position:sticky;top:calc(env(safe-area-inset-top,0px) + 72px);padding-top:56px}
+.skin-stage{position:relative;height:440px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden}
+.skin-stage::after{content:"";position:absolute;left:50%;bottom:28px;width:58%;height:26px;margin-left:-29%;border:2px solid var(--accent);border-radius:50%;opacity:.5;pointer-events:none}
+.skin-stage canvas{position:relative;z-index:1;display:block;width:100%;height:100%;cursor:grab}
+.skin-stage canvas:active{cursor:grabbing}
+.skin-cap{display:flex;justify-content:space-between;gap:8px;margin-top:10px}
+@media (max-width:860px){
+  .with-skin{grid-template-columns:1fr;gap:0}
+  .skin-col{position:static;padding-top:24px;order:-1}
+  .skin-stage{height:300px}
+}
+
 .foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:24px 32px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 .foot b{font-family:var(--display);font-size:20px;color:var(--text);letter-spacing:.04em}
 
@@ -192,14 +207,17 @@ a{color:inherit;text-decoration:none}
   </footer>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/skinview3d@3.0.1/bundles/skinview3d.bundle.js"></script>
 <script>
 (function(){
   /* ===== Edit the clan here =====
      id: link name (letters/numbers only). tag + name make the username (osns + Gami).
      main: their main game (or leave ''). bio: one short line (or leave '').
-     games: names from the GAMES list below. Add new games to GAMES first. */
+     games: names from the GAMES list below. Add new games to GAMES first.
+     skin + model (optional): their Minecraft skin image and 'slim' or 'default' arms. Shows a 3D model on their profile. */
   var MEMBERS=[
-    {id:'osnsgami',tag:'osns',name:'Gami',role:'Leader',main:'Minecraft',bio:'Shooters most nights, Minecraft always.',
+    {id:'osnsgami',tag:'osns',name:'Gami',role:'Leader',main:'Minecraft',bio:'Shooters most nights, Minecraft always.',model:'slim',
+     skin:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACTElEQVR4Xu2YO1LDMBBAUwAFuRoNFR0FRa7AWTgGMynoaDgBZyAXyAEiIvEzL452Fa/W1sRv5s0k9u5qV46dTBYLmTDQ5uFApTYPByq1eThQqc3DgUptHg5UavNwoFKbhwOVakWtugeFvdVyap4IC3urgTkluSIs6m0Oxh5zECzmbQ7GHnMQLHbo3fuXx94PM4cUI51XwYYO5cB8P8zRYUPejg4b8nZysEEqwfhSJRivzVMTrpdLFi9ZKMVtNh///DmuUILx2jw1aQOWy2suoF0oxaWhb16STW1AHN7qE9DKBrCQiWno27fk5qNoA6xUw0QTd7vd7++FEF/3xFRWDRNN3IX/G/C0uDiIqawaJpq4n/nvF+P9VXjYb4DzJqhhoondW2C73aZNYExl1TDRxND5BKTboSemsmqYaOJ+/r9nwFluQOcWSM+DnpjKqmGiiT8bEO//9LonprJqmGhiHDoOHy//2W5AV553UA0TzVyv10ked3JmZmZmphaqJ+3jcwhRHp8q/BrJNS6d7+V1cVmcE1mtViHK49ZweNMF4/8BPKaEPUm9Seebg4NLA0rnTXBZZAy0uzzjCC+KdHGk8zOtkb4Cv78Gz/ITwMGlAaXzM7XhlaISjNfmTQY2TiUYr82bDGycSjBemzcZ2DiVYLw2bzTYqJej0m2CjXlZFS7GBbvHGOelilP/S+BiuQKM8zIHY6kpLO5lDsbSwXQLsbiXVSlZjLFeTgY25mUOxlJTWNzLycDGvMzxG1f4X8JJsLiXORhLTWFxL034BBkdWLENpPbdAAAAAElFTkSuQmCC',
      games:['Minecraft','Valorant','Counter-Strike 2','Apex Legends','Fortnite','Delta Force','Blood Strike','Free Fire','Brawlhalla','Bleach: Soul Resonance','Clash of Clans','Chess','Roblox']},
     {id:'osnsrauf',tag:'osns',name:'Rauf',role:'Vice captain',main:'',bio:'',games:[]}
   ];
@@ -344,8 +362,40 @@ a{color:inherit;text-decoration:none}
     countUp(view);
   }
 
+  /* 3D skin: spins as you scroll, walks faster the faster you scroll, drag to turn */
+  var sv=null,svOff=null;
+  function unmountSkin(){
+    if(svOff){svOff();svOff=null;}
+    if(sv){try{sv.dispose();}catch(e){}sv=null;}
+  }
+  function mountSkin(m){
+    var c=document.getElementById('skin-canvas');if(!c)return;
+    var stage=c.parentNode,col=stage.parentNode;
+    try{
+      sv=new skinview3d.SkinViewer({canvas:c,width:stage.clientWidth,height:stage.clientHeight,skin:m.skin,model:m.model||'auto-detect'});
+    }catch(e){col.hidden=true;sv=null;return;}
+    sv.fov=55;sv.zoom=.82;sv.autoRotate=false;
+    sv.controls.enableZoom=false;sv.controls.enablePan=false;
+    var walk=null;
+    if(!RM){walk=new skinview3d.WalkingAnimation();walk.speed=.4;sv.animation=walk;}
+    var me=sv,lastY=window.scrollY,vel=0,spin=RM?0:Math.PI*4,alive=true;
+    function onScroll(){var y=window.scrollY;vel=Math.min(3,vel+Math.abs(y-lastY)*.02);lastY=y;}
+    function onResize(){if(me)me.setSize(stage.clientWidth,stage.clientHeight);}
+    window.addEventListener('scroll',onScroll,{passive:true});
+    window.addEventListener('resize',onResize);
+    (function tick(){
+      if(!alive)return;
+      spin*=.94;vel*=.92;
+      me.playerWrapper.rotation.y=-.5+window.scrollY*.008+spin;
+      if(walk)walk.speed=.4+vel;
+      requestAnimationFrame(tick);
+    })();
+    svOff=function(){alive=false;window.removeEventListener('scroll',onScroll);window.removeEventListener('resize',onResize);};
+  }
+
   function profile(m){
-    view.innerHTML=
+    var skin=!!(m.skin&&window.skinview3d);
+    view.innerHTML=(skin?'<div class="with-skin"><div class="main-col">':'')+
       '<section class="hero profile" aria-label="'+esc(plain(m))+'"><a class="back rise" style="--d:0ms" href="#">'+ARROW_L+'OSNS</a>'+
       '<p class="mono rise" style="--d:80ms">'+esc(m.role)+'</p><h1 class="glitch" aria-label="'+esc(plain(m))+'">'+uname(m,100)+'</h1>'+
       (m.bio?'<p class="lede rise" style="--d:650ms">'+esc(m.bio)+'</p>':'')+
@@ -353,14 +403,18 @@ a{color:inherit;text-decoration:none}
       stat('Games',m.games.length)+(m.games.length?stat('Genres',genresUsed(m.games)):'')+'</dl>'+
       (m.games.length?'<div class="split" style="--d:1000ms">'+bar(m.games)+legend(m.games)+'</div>':'')+
       '</div></section>'+
-      gamesSection(m.games,'Plays');
+      gamesSection(m.games,'Plays')+
+      (skin?'</div><aside class="skin-col rise" style="--d:300ms" aria-label="'+esc(plain(m))+' Minecraft skin"><div class="skin-stage"><canvas id="skin-canvas"></canvas></div>'+
+        '<p class="mono skin-cap"><span>'+esc(plain(m))+'</span><span>Scroll or drag to spin</span></p></aside></div>':'');
     wireGames(m.games,{main:m.main});
     countUp(view);
+    if(skin)mountSkin(m);
   }
 
   function route(){
     var id=(location.hash||'').slice(1).toLowerCase();
     var m=MEMBERS.filter(function(x){return x.id===id;})[0];
+    unmountSkin();
     if(m){profile(m);document.title=plain(m)+' · OSNS';}else{home();document.title='OSNS';}
     window.scrollTo(0,0);
   }
